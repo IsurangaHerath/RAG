@@ -9,11 +9,14 @@ liveness does not require external connectivity (section 5.6, architecture).
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 
 from app.api.deps import get_chroma_index, get_llm_client
 from app.api.schemas import HealthResponse, ReadyResponse
 from app.generation.llm_client import LLMClient
+from app.storage.chroma import ChromaIndex
 
 router = APIRouter(tags=["health"])
 
@@ -26,8 +29,8 @@ async def healthz() -> HealthResponse:
 
 @router.get("/readyz", response_model=ReadyResponse)
 async def readyz(
-    index: ChromaIndex = Depends(get_chroma_index),
-    llm_client: LLMClient = Depends(get_llm_client),
+    index: Annotated[ChromaIndex, Depends(get_chroma_index)],
+    llm_client: Annotated[LLMClient, Depends(get_llm_client)],
 ) -> ReadyResponse:
     """Readiness: Chroma index and LLM adapter are configured (section 5.6).
 

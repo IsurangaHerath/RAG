@@ -12,6 +12,8 @@ records, which omit `content` and `content_sha256` by design (section 5.1,
 an unauthenticated list call.
 """
 
+from typing import Any
+
 from fastapi import APIRouter
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])

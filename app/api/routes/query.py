@@ -14,12 +14,15 @@ No document text reaches the response except the redacted `Answer.text`.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Annotated, Any
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.deps import get_chroma_index, get_llm_client
-from app.api.schemas import AnswerResponse, QueryRequest
+from app.api.schemas import AnswerResponse, CitationResponse, QueryRequest
 from app.generation.chain import GroundedAnswerPipeline
+from app.generation.llm_client import LLMClient
+from app.storage.chroma import ChromaIndex
 
 router = APIRouter(prefix="/v1", tags=["query"])
 
@@ -27,8 +30,8 @@ router = APIRouter(prefix="/v1", tags=["query"])
 @router.post("/query", response_model=AnswerResponse)
 async def query_endpoint(
     body: QueryRequest,
-    index: ChromaIndex = Depends(get_chroma_index),
-    llm_client: LLMClient = Depends(get_llm_client),
+    index: Annotated[ChromaIndex, Depends(get_chroma_index)],
+    llm_client: Annotated[LLMClient, Depends(get_llm_client)],
 ) -> Any:
     """Run the grounded query pipeline (section 6.2) and return a verified `Answer`."""
     pipeline = GroundedAnswerPipeline(index=index, llm_client=llm_client)
@@ -48,7 +51,7 @@ async def query_endpoint(
         query=answer.query,
         text=answer.text,
         citations=[
-            {"marker": c.marker, "chunk_id": c.chunk_id, "doc_id": c.doc_id}
+            CitationResponse(marker=c.marker, chunk_id=c.chunk_id, doc_id=c.doc_id)
             for c in answer.citations
         ],
         grounded=answer.grounded,

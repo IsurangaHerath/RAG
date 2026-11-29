@@ -10,6 +10,8 @@ raises `ConfigurationError` (not `api/deps.py`), so routes stay clean.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import Depends, HTTPException, status
 
 from app.config import Settings, get_settings
@@ -23,7 +25,7 @@ def get_settings_dep() -> Settings:
     return get_settings()
 
 
-def get_chroma_index(settings: Settings = Depends(get_settings_dep)) -> ChromaIndex:
+def get_chroma_index(settings: Annotated[Settings, Depends(get_settings_dep)]) -> ChromaIndex:
     """Build or reuse the persistent Chroma index.
 
     In production this would be a singleton cached in application state;
@@ -48,6 +50,6 @@ def get_chroma_index(settings: Settings = Depends(get_settings_dep)) -> ChromaIn
     )
 
 
-def get_llm_client(settings: Settings = Depends(get_settings_dep)) -> LLMClient:
+def get_llm_client(settings: Annotated[Settings, Depends(get_settings_dep)]) -> LLMClient:
     """Build the LLM adapter from settings; fails lazily on missing key."""
     return LLMClient(settings=settings)
