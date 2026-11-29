@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical Document Intelligence</title>
+  <style>
+    :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2330; --muted:#6b7385; --line:#dde1e8;
+            --accent:#2563eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+    header { padding:16px 24px; background:var(--card); border-bottom:1px solid var(--line);
+             display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+    header h1 { font-size:18px; margin:0; flex:1; }
+    main { display:grid; grid-template-columns: 360px 1fr; gap:20px; padding:20px; max-width:1200px; margin:auto; }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+    h2 { font-size:15px; margin:0 0 12px; }
+    .banner { padding:6px 12px; border-radius:999px; font-size:13px; border:1px solid var(--line); }
+    .banner.ready { color:var(--ok); border-color:var(--ok); }
+    .banner.not_ready { color:var(--warn); border-color:var(--warn); }
+    .banner.down { color:var(--bad); border-color:var(--bad); }
+    #drop { border:2px dashed var(--line); border-radius:10px; padding:20px; text-align:center; color:var(--muted); }
+    #drop.over { border-color:var(--accent); color:var(--accent); }
+    button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--accent);
+             background:var(--accent); color:#fff; cursor:pointer; }
+    button.secondary { background:#fff; color:var(--accent); }
+    button.danger { background:#fff; color:var(--bad); border-color:var(--bad); }
+    button:disabled { opacity:.5; cursor:default; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    td, th { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    .pill { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); }
+    .pill.indexed { color:var(--ok); border-color:var(--ok); }
+    .pill.failed { color:var(--bad); border-color:var(--bad); }
+    .pill.skipped { color:var(--muted); }
+    textarea { width:100%; min-height:90px; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; }
+    .row { display:flex; gap:12px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+    input[type=number] { width:80px; padding:6px; border:1px solid var(--line); border-radius:6px; }
+    #answer { white-space:pre-wrap; margin-top:14px; }
+    .notice { margin-top:12px; padding:10px 12px; border-radius:8px; background:#fff7ed; color:var(--warn); }
+    .notice.error { background:#fef2f2; color:var(--bad); }
+    .cite { font-size:13px; color:var(--muted); margin-top:6px; }
+    .msg { margin-top:8px; font-size:13px; color:var(--muted); }
+    .msg.error { color:var(--bad); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Technical Document Intelligence</h1>
+    <span id="readiness" class="banner down">checking…</span>
+  </header>
+
+  <main>
+    <div>
+      <section>
+        <h2>Upload documents</h2>
+        <div id="drop">
+          Drop PDF, TXT or Markdown files here, or
+          <input id="file" type="file" accept=".pdf,.txt,.md" multiple>
+        </div>
+        <div id="uploadMsg" class="msg"></div>
+      </section>
+    </div>
+
+    <div>
+      <section>
+        <h2>Documents</h2>
+        <table>
+          <thead><tr><th>Filename</th><th>Status</th><th></th></tr></thead>
+          <tbody id="docs"></tbody>
+        </table>
+        <div id="docsMsg" class="msg"></div>
+      </section>
+    </div>
+
+    <section style="grid-column: 1 / -1;">
+      <h2>Ask a question</h2>
+      <textarea id="question" placeholder="Ask about your documents…"></textarea>
+      <div class="row">
+        <label>Top-K <input id="topK" type="number" min="1" max="50" value="5"></label>
+        <button id="ask">Ask</button>
+        <span id="askMsg" class="msg"></span>
+      </div>
+      <div id="answer"></div>
+      <div id="citations"></div>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const $ = (id) => document.getElementById(id);
+
+    // Server-supplied text (documents, model answers) is always set with textContent.
+    function setMsg(el, text, isError) {
+      el.textContent = text || "";
+      el.classList.toggle("error", !!isError);
+    }
+
+    function errorText(body, status) {
+      if (body && typeof body.message === "string") return body.message;
+      if (body && typeof body.detail === "string") return body.detail;
+      return "Request failed (HTTP " + status + ")";
+    }
+
+    async function readJson(response) {
+      try { return await response.json(); } catch (_) { return null; }
+    }
+
+    async function refreshReadiness() {
+      const el = $("readiness");
+      try {
+        const response = await fetch("/readyz");
+        const body = await readJson(response);
+        const state = body && body.status === "ready" ? "ready" : "not_ready";
+        el.className = "banner " + state;
+        el.textContent = state === "ready"
+          ? "Ready"
+          : "Not ready: check OPENAI_API_KEY / LLM settings";
+      } catch (_) {
+        el.className = "banner down";
+        el.textContent = "API unreachable";
+      }
+    }
+
+    async function refreshDocuments() {
+      const body = $("docs");
+      try {
+        const response = await fetch("/v1/documents?limit=200");
+        const data = await readJson(response);
+        if (!response.ok) throw new Error(errorText(data, response.status));
+        body.textContent = "";
+        if (!data.results.length) {
+          setMsg($("docsMsg"), "No documents yet.");
+          return;
+        }
+        setMsg($("docsMsg"), "");
+        for (const doc of data.results) {
+          const tr = document.createElement("tr");
+          const name = document.createElement("td");
+          name.textContent = doc.filename;
+          const status = document.createElement("td");
+          const pill = document.createElement("span");
+          pill.className = "pill " + doc.status;
+          pill.textContent = doc.status;
+          status.appendChild(pill);
+          if (doc.error) {
+            const err = document.createElement("div");
+            err.className = "msg error";
+            err.textContent = doc.error;
+            status.appendChild(err);
+          }
+          const actions = document.createElement("td");
+          const del = document.createElement("button");
+          del.className = "danger";
+          del.textContent = "Delete";
+          del.addEventListener("click", () => removeDocument(doc.doc_id, doc.filename));
+          actions.appendChild(del);
+          tr.append(name, status, actions);
+          body.appendChild(tr);
+        }
+      } catch (err) {
+        setMsg($("docsMsg"), "Could not load documents: " + err.message, true);
+      }
+    }
+
+    async function uploadFiles(files) {
+      for (const file of files) {
+        setMsg($("uploadMsg"), "Indexing " + file.name + " …");
+        const form = new FormData();
+        form.append("file", file, file.name);
+        try {
+          const response = await fetch("/v1/documents", { method: "POST", body: form });
+          const data = await readJson(response);
+          if (!response.ok) throw new Error(errorText(data, response.status));
+          setMsg($("uploadMsg"), file.name + ": " + data.status
+            + (data.chunk_count != null ? " (" + data.chunk_count + " chunks)" : "")
+            + (data.error ? " — " + data.error : ""), data.status === "failed");
+        } catch (err) {
+          setMsg($("uploadMsg"), file.name + ": " + err.message, true);
+        }
+      }
+      await refreshDocuments();
+    }
+
+    async function removeDocument(docId, name) {
+      if (!confirm("Delete " + name + " and its indexed chunks?")) return;
+      try {
+        const response = await fetch("/v1/documents/" + encodeURIComponent(docId), { method: "DELETE" });
+        const data = await readJson(response);
+        if (!response.ok) throw new Error(errorText(data, response.status));
+        await refreshDocuments();
+      } catch (err) {
+        setMsg($("docsMsg"), "Delete failed: " + err.message, true);
+      }
+    }
+
+    async function ask() {
+      const question = $("question").value.trim();
+      const button = $("ask");
+      $("answer").textContent = "";
+      $("citations").textContent = "";
+      if (!question) { setMsg($("askMsg"), "Type a question first.", true); return; }
+      const topK = Math.min(50, Math.max(1, parseInt($("topK").value, 10) || 5));
+      button.disabled = true;
+      setMsg($("askMsg"), "Thinking…");
+      try {
+        const response = await fetch("/v1/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: question, top_k: topK }),
+        });
+        const data = await readJson(response);
+        if (!response.ok) throw new Error(errorText(data, response.status));
+        setMsg($("askMsg"), "");
+        renderAnswer(data);
+      } catch (err) {
+        setMsg($("askMsg"), err.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function renderAnswer(data) {
+      const answer = $("answer");
+      answer.textContent = data.text;
+      document.querySelectorAll(".notice").forEach((n) => n.remove());
+      if (data.abstained || !data.grounded) {
+        const notice = document.createElement("div");
+        notice.className = "notice";
+        notice.textContent = data.abstained
+          ? "The documents do not contain enough information to answer."
+          : "This answer could not be verified against the documents.";
+        answer.after(notice);
+      }
+      const list = $("citations");
+      list.textContent = "";
+      for (const c of data.citations) {
+        const line = document.createElement("div");
+        line.className = "cite";
+        const where = [c.filename || "unknown file"];
+        if (c.page != null) where.push("page " + c.page);
+        if (c.section) where.push(c.section);
+        line.textContent = "[" + c.marker + "] " + where.join(" · ");
+        list.appendChild(line);
+      }
+    }
+
+    // --- wiring ---------------------------------------------------------
+    const drop = $("drop");
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      drop.classList.remove("over");
+      uploadFiles(Array.from(e.dataTransfer.files));
+    });
+    $("file").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files)));
+    $("ask").addEventListener("click", ask);
+    $("question").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask();
+    });
+
+    refreshReadiness();
+    refreshDocuments();
+  </script>
+</body>
+</html>

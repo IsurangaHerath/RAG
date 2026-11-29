@@ -254,6 +254,15 @@ class DocumentRegistry:
         )
         self._run("commit", self._connection.commit)
 
+    def delete(self, doc_id: str) -> bool:
+        """Remove the record under ``doc_id``; return whether one existed."""
+        cursor = self._run(
+            "delete",
+            lambda: self._connection.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,)),
+        )
+        self._run("commit", self._connection.commit)
+        return cursor.rowcount > 0
+
     def find_by_hash(self, sha256: str) -> DocumentRecord | None:
         """Return the first record holding this content hash (section 5.2.6 dedup).
 

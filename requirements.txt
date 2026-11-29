@@ -53,5 +53,14 @@ numpy==2.5.4
 pandas==3.0.6
 scikit-learn==1.9.1
 
+# ---- Local embeddings -----------------------------------------------------
+# ONNX-based text embeddings that run in-process (no API). Used when
+# EMBEDDING_PROVIDER=local, the default for the Docker image.
+fastembed==0.9.1
+
+# ---- Uploads --------------------------------------------------------------
+# Parses multipart/form-data for the document upload endpoint.
+python-multipart==0.0.34
+
 # ---- Testing --------------------------------------------------------------
 pytest==9.1.1

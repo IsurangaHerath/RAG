@@ -38,6 +38,8 @@ REQUIRED_PACKAGES: dict[str, str] = {
     "numpy": "numpy",
     "pandas": "pandas",
     "scikit-learn": "sklearn",
+    "fastembed": "fastembed",
+    "python-multipart": "python_multipart",
     "pytest": "pytest",
 }
 

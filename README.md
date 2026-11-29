@@ -74,7 +74,7 @@ component responsibilities and interfaces, security notes, and risk/cost analysi
 - ✅ Requirements analysis and modular architecture (`ARCHITECTURE.md`)
 - ✅ Git repository with a clean, ignored working tree
 - ✅ Package scaffold for every planned component
-- ✅ Windows virtualenv with 18 pinned direct dependencies
+- ✅ Windows virtualenv with 20 pinned direct dependencies
 - ✅ Centralized, validated configuration (`.env.example` → `.env`)
 - ✅ Secret handling: `SecretStr` + tests proving the key never reaches a log
 - ✅ One shared error hierarchy mapped to HTTP status codes

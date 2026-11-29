@@ -50,7 +50,14 @@ def query_endpoint(
         query=answer.query,
         text=answer.text,
         citations=[
-            CitationResponse(marker=c.marker, chunk_id=c.chunk_id, doc_id=c.doc_id)
+            CitationResponse(
+                marker=c.marker,
+                chunk_id=c.chunk_id,
+                doc_id=c.doc_id,
+                filename=c.filename,
+                page=c.page,
+                section=c.section,
+            )
             for c in answer.citations
         ],
         grounded=answer.grounded,

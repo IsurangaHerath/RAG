@@ -1,11 +1,11 @@
 """Dependency providers (section 5.6, `api/deps.py`).
 
 These are FastAPI `Depends()` factories that inject the shared
-components (`ChromaIndex`, `LLMClient`) without creating them per
-request. No secrets are constructed here; the `LLMClient` builds its
-delegate from `Settings` lazily, and `ChromaIndex` is created once at
-app startup. If `OPENAI_API_KEY` is missing, `LLMClient.generate_messages()`
-raises `ConfigurationError` (not `api/deps.py`), so routes stay clean.
+components without creating them per request. The embedder and the Chroma
+index are built once and reused. The document registry is not a provider:
+its SQLite connection is thread-bound, so each route opens and closes its
+own. No secrets are constructed here; the `LLMClient` builds its delegate
+from `Settings` lazily, so routes stay clean.
 """
 
 from __future__ import annotations
@@ -16,10 +16,16 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 
 from app.config import Settings, get_settings
+from app.embeddings.base import Embedder
 from app.generation.llm_client import LLMClient
 from app.storage.chroma import ChromaIndex
 
-__all__ = ["get_chroma_index", "get_llm_client", "get_settings_dep"]
+__all__ = [
+    "get_chroma_index",
+    "get_embedder",
+    "get_llm_client",
+    "get_settings_dep",
+]
 
 
 def get_settings_dep() -> Settings:
@@ -27,13 +33,12 @@ def get_settings_dep() -> Settings:
 
 
 @lru_cache(maxsize=1)
-def _build_chroma_index() -> ChromaIndex:
-    """Build the process-wide index once. Failures are not cached, so a retry rebuilds."""
-    settings = get_settings()
-    try:
-        from app.embeddings.openai_embedder import OpenAIEmbedder
+def _build_embedder() -> Embedder:
+    """Build the embedder once. Failures are not cached, so a retry rebuilds."""
+    from app.embeddings.factory import build_embedder
 
-        embedder = OpenAIEmbedder.from_settings(settings)
+    try:
+        return build_embedder(get_settings())
     except Exception as exc:
         # A missing key surfaces here as `ConfigurationError`; any other
         # failure is dependency trouble (`dependency_unavailable`).
@@ -42,9 +47,19 @@ def _build_chroma_index() -> ChromaIndex:
             detail=f"Embedding service unavailable: {type(exc).__name__}",
         ) from exc
 
+
+def get_embedder() -> Embedder:
+    """Return the shared embedder (OpenAI or local, per settings)."""
+    return _build_embedder()
+
+
+@lru_cache(maxsize=1)
+def _build_chroma_index() -> ChromaIndex:
+    """Build the process-wide index once. Failures are not cached, so a retry rebuilds."""
+    settings = get_settings()
     return ChromaIndex(
         persist_directory=settings.chroma_persist_dir,
-        embedder=embedder,
+        embedder=_build_embedder(),
     )
 
 

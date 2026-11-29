@@ -16,8 +16,8 @@ FROM python:3.12-slim AS runtime
 
 # Non-root user (§10, isolation).
 RUN useradd --create-home --shell /bin/bash rag \
-    && mkdir -p /data/uploads /data/chroma \
-    && chown -R rag:rag /data
+    && mkdir -p /data/uploads /data/chroma /opt/fastembed-cache \
+    && chown -R rag:rag /data /opt/fastembed-cache
 WORKDIR /app
 
 # Copy installed packages from builder (same Python version).
@@ -39,6 +39,12 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=1)" || exit 1
 
 USER rag
+
+# Fetch the local embedding model at build time so the container runs
+# offline and the first upload is not slowed by a download.
+ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5')"
+
 EXPOSE 8000
 
 # Default: serve with `uvicorn` (§9). The image itself has no live OpenAI

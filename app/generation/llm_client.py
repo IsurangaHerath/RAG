@@ -173,6 +173,7 @@ class LLMClient:
                         temperature=0,
                         max_completion_tokens=2048,  # default budget, overridable per call
                         timeout=self._settings.request_timeout_seconds,
+                        base_url=self._settings.llm_base_url,
                     ),
                 )
             except openai.OpenAIError as exc:

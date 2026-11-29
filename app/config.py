@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -63,6 +64,17 @@ class Settings(BaseSettings):
     chat_model: str = Field(
         default="gpt-4o-mini",
         description="Chat completion model used for grounded answers.",
+    )
+    llm_base_url: str | None = Field(
+        default=None,
+        description=(
+            "OpenAI-compatible base URL for chat (and OpenAI embeddings). "
+            "None means the official OpenAI endpoint."
+        ),
+    )
+    embedding_provider: Literal["openai", "local"] = Field(
+        default="openai",
+        description="'openai' calls the embeddings API; 'local' runs fastembed in-process.",
     )
     embedding_model: str = Field(
         default="text-embedding-3-large",

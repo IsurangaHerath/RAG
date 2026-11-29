@@ -21,14 +21,28 @@ No network here — that is the entire point of the double.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 
+import numpy as np
 import pytest
 
 from app.domain.errors import ValidationError
 from app.embeddings.base import Embedder
+from app.embeddings.local_embedder import LocalEmbedder
 from app.embeddings.openai_embedder import OpenAIEmbedder
 from tests.fakes import FakeEmbedder, StubEmbeddings
+
+
+class _StubTextModel:
+    """Stands in for fastembed.TextEmbedding: numpy vectors, no weights, no download."""
+
+    def __init__(self) -> None:
+        self._fake = FakeEmbedder()
+
+    def embed(self, documents: Iterable[str]) -> Iterator[np.ndarray]:
+        for text in documents:
+            yield np.asarray(self._fake.embed_documents([text])[0], dtype=np.float32)
+
 
 #: Every embedder the tests know how to exercise. A future implementation
 #: joins by adding one entry — ``mypy`` verifies it against the Protocol
@@ -37,6 +51,7 @@ from tests.fakes import FakeEmbedder, StubEmbeddings
 #: network, no cost.
 EMBEDDER_IMPLEMENTATIONS: dict[str, Callable[[], Embedder]] = {
     "fake": FakeEmbedder,
+    "local-fastembed": lambda: LocalEmbedder(_StubTextModel(), model_name="stub"),
     "openai-adapter": lambda: OpenAIEmbedder(StubEmbeddings(), model="text-embedding-3-large"),
 }
 
