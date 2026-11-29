@@ -10,7 +10,7 @@ from `Settings` lazily, so routes stay clean.
 
 from __future__ import annotations
 
-from functools import lru_cache
+import threading
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -32,9 +32,12 @@ def get_settings_dep() -> Settings:
     return get_settings()
 
 
-@lru_cache(maxsize=1)
-def _build_embedder() -> Embedder:
-    """Build the embedder once. Failures are not cached, so a retry rebuilds."""
+_build_lock = threading.RLock()
+_embedder: Embedder | None = None
+_chroma_index: ChromaIndex | None = None
+
+
+def _create_embedder() -> Embedder:
     from app.embeddings.factory import build_embedder
 
     try:
@@ -49,23 +52,34 @@ def _build_embedder() -> Embedder:
 
 
 def get_embedder() -> Embedder:
-    """Return the shared embedder (OpenAI or local, per settings)."""
-    return _build_embedder()
+    """Return the shared embedder (OpenAI or local, per settings).
 
-
-@lru_cache(maxsize=1)
-def _build_chroma_index() -> ChromaIndex:
-    """Build the process-wide index once. Failures are not cached, so a retry rebuilds."""
-    settings = get_settings()
-    return ChromaIndex(
-        persist_directory=settings.chroma_persist_dir,
-        embedder=_build_embedder(),
-    )
+    Built under a lock: concurrent first requests must not race to build it.
+    A failed build is not cached, so the next request retries.
+    """
+    global _embedder
+    with _build_lock:
+        if _embedder is None:
+            _embedder = _create_embedder()
+        return _embedder
 
 
 def get_chroma_index() -> ChromaIndex:
-    """Return the shared Chroma index, created on first use and reused after."""
-    return _build_chroma_index()
+    """Return the shared Chroma index, created once under a lock.
+
+    chromadb's PersistentClient is not safe to construct concurrently for the
+    same path (it raises KeyError in its shared-system registry), so the first
+    creation is serialised. Failures are not cached.
+    """
+    global _chroma_index
+    with _build_lock:
+        if _chroma_index is None:
+            settings = get_settings()
+            _chroma_index = ChromaIndex(
+                persist_directory=settings.chroma_persist_dir,
+                embedder=get_embedder(),
+            )
+        return _chroma_index
 
 
 def get_llm_client(settings: Annotated[Settings, Depends(get_settings_dep)]) -> LLMClient:
