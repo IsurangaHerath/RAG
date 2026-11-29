@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
+from fastapi.responses import JSONResponse
 
-from app.api.deps import get_chroma_index, get_llm_client
+from app.api.deps import get_chroma_index, get_settings_dep
 from app.api.schemas import HealthResponse, ReadyResponse
-from app.generation.llm_client import LLMClient
+from app.config import Settings
 from app.storage.chroma import ChromaIndex
 
 router = APIRouter(tags=["health"])
@@ -29,20 +30,24 @@ async def healthz() -> HealthResponse:
 
 @router.get("/readyz", response_model=ReadyResponse)
 async def readyz(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
     index: Annotated[ChromaIndex, Depends(get_chroma_index)],
-    llm_client: Annotated[LLMClient, Depends(get_llm_client)],
-) -> ReadyResponse:
-    """Readiness: Chroma index and LLM adapter are configured (section 5.6).
+) -> Response:
+    """Readiness: Chroma index and OpenAI key are configured (section 5.6).
 
-    A missing `OPENAI_API_KEY` makes the LLM adapter unavailable,
-    which surfaces as `openai: unavailable` rather than `500`, so a load
-    balancer can distinguish "not ready" from a crash.
+    A missing `OPENAI_API_KEY` makes `openai: unavailable` and the response
+    `503 not_ready`, so a load balancer can distinguish "not ready" from a
+    crash.
     """
     chroma_status = "ready" if index is not None else "unavailable"
-    openai_status = "ready" if isinstance(llm_client, LLMClient) else "unavailable"
-    status_code = "ready" if chroma_status == "ready" and openai_status == "ready" else "not_ready"
-    return ReadyResponse(
-        status=status_code,
+    openai_status = "ready" if settings.has_openai_key else "unavailable"
+    ready = chroma_status == "ready" and openai_status == "ready"
+    body = ReadyResponse(
+        status="ready" if ready else "not_ready",
         chroma=chroma_status,
         openai=openai_status,
+    )
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content=body.model_dump(),
     )

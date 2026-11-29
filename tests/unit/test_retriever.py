@@ -105,14 +105,6 @@ def test_retrieval_query_rejects_non_mapping_filter() -> None:
     assert excinfo.value.code == "invalid_filter"
 
 
-# --- Retriever protocol ---------------------------------------------------
-
-
-def test_retrieve_returns_nearest_with_mmr(diversity: bool = False) -> None:
-    # The concrete retriever produces results; diversity is handled by MMR.
-    pass  # covered by integration-style tests below.
-
-
 # --- MMRRetriever integration ------------------------------------------------
 
 

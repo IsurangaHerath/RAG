@@ -36,8 +36,9 @@ __all__ = [
     "validate_citations",
 ]
 
-#: ``[n]`` with one or more digits. Other bracketed text is not a citation.
-_CITATION_PATTERN = re.compile(r"\[(\d+)\]")
+#: ``[n]``, ``[n, m]`` or ``[n-m]``. Other bracketed text is not a citation.
+_CITATION_PATTERN = re.compile(r"\[(\s*\d+(?:\s*(?:,|-|\u2013)\s*\d+)*\s*)\]")
+_MAX_RANGE = 50
 _WHITESPACE = re.compile(r"\s+")
 
 #: Why a check did not pass. ``None`` means the answer was grounded.
@@ -76,11 +77,25 @@ def extract_citation_markers(answer: str) -> tuple[int, ...]:
     seen: set[int] = set()
     markers: list[int] = []
     for match in _CITATION_PATTERN.finditer(answer):
-        marker = int(match.group(1))
-        if marker not in seen:
-            seen.add(marker)
-            markers.append(marker)
+        for marker in _expand_group(match.group(1)):
+            if marker not in seen:
+                seen.add(marker)
+                markers.append(marker)
     return tuple(markers)
+
+
+def _expand_group(inner: str) -> list[int]:
+    """Expand the inside of one bracket: ``1``, ``1, 2`` or ``1-3`` (ranges capped)."""
+    markers: list[int] = []
+    for part in re.split(r"\s*,\s*", inner.strip()):
+        bounds = re.split(r"\s*[-\u2013]\s*", part)
+        if len(bounds) == 2:
+            low, high = int(bounds[0]), int(bounds[1])
+            if low <= high and high - low < _MAX_RANGE:
+                markers.extend(range(low, high + 1))
+        else:
+            markers.append(int(bounds[0]))
+    return markers
 
 
 def is_abstention(answer: str) -> bool:

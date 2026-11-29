@@ -36,6 +36,9 @@ from app.domain.models import MetadataFilter
 
 __all__ = ["VALID_WHERE_OPERATORS", "FilterValidator", "validate_filter"]
 
+#: Compound top-level operators; their value is a list of filter mappings.
+_LOGICAL_OPERATORS: frozenset[str] = frozenset({"$and", "$or"})
+
 #: The ``where`` clause operators chroma's installed version accepts
 #: (verified empirically; see section 5.3.5 error-policy notes).
 VALID_WHERE_OPERATORS: frozenset[str] = frozenset(
@@ -86,6 +89,9 @@ class FilterValidator:
                 detail="chroma expects dict for `where`; got non-mapping filter",
             )
         for key, value in filter.items():
+            if key in _LOGICAL_OPERATORS:
+                self._validate_logical(key, value)
+                continue
             if not isinstance(key, str) or not key.strip():
                 raise ValidationError(
                     f"filter keys must be non-empty strings, got {key!r}",
@@ -93,6 +99,26 @@ class FilterValidator:
                     detail=f"chroma requires non-empty string keys in `where`; got {key!r}",
                 )
             self._validate_value(key, value)
+
+    def _validate_logical(self, op: str, value: Any) -> None:
+        """Validate ``$and`` / ``$or``: a non-empty list of filter mappings.
+
+        Each clause is checked recursively with the same rules as a top-level filter.
+        """
+        if isinstance(value, (str, bytes)) or not isinstance(value, Sequence) or not value:
+            raise ValidationError(
+                f"'{op}' requires a non-empty list of filters",
+                code="invalid_filter",
+                detail=f"Expected a non-empty list for '{op}'; got {type(value).__name__}",
+            )
+        for clause in value:
+            if not isinstance(clause, Mapping):
+                raise ValidationError(
+                    f"each '{op}' clause must be a mapping",
+                    code="invalid_filter",
+                    detail=f"Got {type(clause).__name__} inside '{op}'",
+                )
+            self.validate(clause)
 
     def _validate_value(self, key: str, value: Any) -> None:
         """Validate one filter operand value against chroma's rules."""

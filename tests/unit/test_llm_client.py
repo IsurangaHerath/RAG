@@ -55,7 +55,7 @@ def test_generate_messages_returns_the_assistant_reply() -> None:
 
     assert [message.content for message in result] == ["It is 2% [1]."]
     _, kwargs = stub.calls[0]
-    assert kwargs == {"temperature": 0.2, "max_tokens": 128}
+    assert kwargs == {"temperature": 0.2, "max_completion_tokens": 128}
 
 
 def test_a_list_of_messages_is_returned_unchanged() -> None:

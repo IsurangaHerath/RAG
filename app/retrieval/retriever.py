@@ -48,6 +48,8 @@ __all__ = ["MMR_LAMBDA", "RetrievalQuery", "Retriever"]
 
 #: Default MMR relevance-diversity balance (section 5.4).
 MMR_LAMBDA = 0.7
+#: Candidate pool size as a multiple of ``k`` that MMR selects from.
+_MMR_POOL_FACTOR = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +103,7 @@ class Retriever(Protocol):
         self,
         rq: RetrievalQuery,
         *,
-        k: int = 20,
+        k: int = 5,
         lambda_diversity: float = MMR_LAMBDA,
     ) -> list[RetrievedChunk]: ...  # pragma: no cover
 
@@ -145,7 +147,7 @@ class MMRRetriever:
         self,
         rq: RetrievalQuery,
         *,
-        k: int = 20,
+        k: int = 5,
         lambda_diversity: float = MMR_LAMBDA,
     ) -> list[RetrievedChunk]:
         if not isinstance(k, int) or isinstance(k, bool) or k < 1:
@@ -158,10 +160,11 @@ class MMRRetriever:
                 f"MMR lambda must be in [0, 1], got {lambda_diversity!r}",
                 code="invalid_request",
             )
-        # Step 1: fetch nearest from storage (section 5.3.5).
+        # Step 1: fetch a wider candidate pool from storage (section 5.3.5),
+        # so MMR has alternatives to trade off against redundancy.
         nearest = self._index.similarity_search(
             rq.query,
-            k=max(k, 1),
+            k=max(k * _MMR_POOL_FACTOR, k),
             filter=rq.filter,
         )
         # Step 2: MMR diversity selection (section 5.4).
@@ -186,34 +189,30 @@ class MMRRetriever:
         with the same embedder that wrote them — never approximated from
         the raw distance, which would mix two meanings of "similar".
         """
-        selected: list[RetrievedChunk] = []
-        remaining = list(candidates)
-        while len(selected) < k and remaining:
-            best_index = 0
+        if not candidates:
+            return []
+        # One batched embedding call for the whole pool, reused every round.
+        vectors = self._embedder.embed_documents([c.content for c in candidates])
+        selected_pos: list[int] = []
+        remaining = list(range(len(candidates)))
+        while len(selected_pos) < k and remaining:
+            best_pos = remaining[0]
             best_score = -float("inf")
-            # Embed the best-so-far selection once per round to avoid
-            # re-embedding the same chunk repeatedly.
-            selected_embeddings: list[list[float]] = []
-            for chunk in selected:
-                selected_embeddings.append(self._embedder.embed_documents([chunk.content])[0])
-            for idx, chunk in enumerate(remaining):
+            for pos in remaining:
                 # Relevance: larger similarity (closer distance) = better.
-                relevance = 1.0 - chunk.distance
+                relevance = 1.0 - candidates[pos].distance
                 # Redundancy: max similarity to any already-selected chunk.
-                redundancy = 0.0
-                if selected_embeddings:
-                    chunk_embedding = self._embedder.embed_documents([chunk.content])[0]
-                    similarities = [
-                        self._cosine_similarity(chunk_embedding, sel_emb)
-                        for sel_emb in selected_embeddings
-                    ]
-                    redundancy = max(similarities)
+                redundancy = max(
+                    (self._cosine_similarity(vectors[pos], vectors[s]) for s in selected_pos),
+                    default=0.0,
+                )
                 mmr_score = (lambda_diversity * relevance) - ((1.0 - lambda_diversity) * redundancy)
                 if mmr_score > best_score:
                     best_score = mmr_score
-                    best_index = idx
-            selected.append(remaining.pop(best_index))
-        return selected
+                    best_pos = pos
+            selected_pos.append(best_pos)
+            remaining.remove(best_pos)
+        return [candidates[p] for p in selected_pos]
 
     @staticmethod
     def _cosine_similarity(a: list[float], b: list[float]) -> float:

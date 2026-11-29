@@ -88,7 +88,7 @@ DEFAULT_CHUNK_OVERLAP: Final = 150
 #: title. Setext underlines (``Title\\n=====``) are not matched: a single
 #: ``=`` under a line is indistinguishable from a horizontal rule in
 #: arbitrary text, and guessing wrong would invent a section boundary.
-_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 
 #: Joins ancestor titles into one section path, e.g.
 #: ``"Endpoints > GET /payments/{id}"``.

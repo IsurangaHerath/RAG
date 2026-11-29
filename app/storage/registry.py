@@ -173,7 +173,7 @@ class DocumentRegistry:
                 ),
             ),
         )
-        self._connection.commit()
+        self._run("commit", self._connection.commit)
 
     def get(self, doc_id: str) -> DocumentRecord | None:
         """Return the registered record, or ``None`` if it is unknown."""
@@ -252,7 +252,7 @@ class DocumentRegistry:
                 ),
             ),
         )
-        self._connection.commit()
+        self._run("commit", self._connection.commit)
 
     def find_by_hash(self, sha256: str) -> DocumentRecord | None:
         """Return the first record holding this content hash (section 5.2.6 dedup).

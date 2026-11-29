@@ -84,7 +84,7 @@ class QueryPipeline(Protocol):
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
     ) -> GroundedContext: ...
 
@@ -93,7 +93,7 @@ class QueryPipeline(Protocol):
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
     ) -> list[BaseMessage]: ...
 
@@ -102,7 +102,7 @@ class QueryPipeline(Protocol):
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
         history: Sequence[str] | None = None,
         temperature: float = 0.0,
@@ -114,7 +114,7 @@ class QueryPipeline(Protocol):
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
         history: Sequence[str] | None = None,
         temperature: float = 0.0,
@@ -161,7 +161,7 @@ class GroundedAnswerPipeline:
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
     ) -> GroundedContext:
         """Retrieve and assemble evidence (section 6.2); does not call the LLM.
@@ -197,7 +197,7 @@ class GroundedAnswerPipeline:
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
         history: Sequence[str] | None = None,
     ) -> list[BaseMessage]:
@@ -212,7 +212,7 @@ class GroundedAnswerPipeline:
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
         history: Sequence[str] | None = None,
         temperature: float = 0.0,
@@ -263,7 +263,7 @@ class GroundedAnswerPipeline:
         query: str,
         *,
         filter_applied: dict[str, Any] | None = None,
-        k: int = 20,
+        k: int = 5,
         budget_tokens: int = 3000,
         history: Sequence[str] | None = None,
         temperature: float = 0.0,

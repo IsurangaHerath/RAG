@@ -41,10 +41,25 @@ class SimpleContextBuilder:
         *,
         budget_tokens: int = 3000,
     ) -> GroundedContext:
-        # Order by provenance: filename, then page (if present), then
-        # section (if present), then chunk index — so citations are stable.
-        ordered = sorted(
-            chunks,
+        # Approximate truncation: assume ~4 chars per token (English average);
+        # exact token counting is the generation layer's job (section 5.5).
+        # Budget is spent in relevance order (the retriever's order), so the
+        # best evidence is kept and only the weakest tail is dropped.
+        budget_chars = budget_tokens * 4
+        truncated = False
+        kept: list[RetrievedChunk] = []
+        total_chars = 0
+        for chunk in chunks:
+            if total_chars + chunk.char_count > budget_chars and kept:
+                truncated = True
+                break
+            kept.append(chunk)
+            total_chars += chunk.char_count
+
+        # Then order the kept set by provenance (filename, page, section,
+        # chunk id) so citation numbers are stable for the same evidence.
+        selected = sorted(
+            kept,
             key=lambda c: (
                 c.filename or "",
                 c.page if c.page is not None else 0,
@@ -52,18 +67,6 @@ class SimpleContextBuilder:
                 c.chunk_id,
             ),
         )
-        # Approximate truncation: assume ~4 chars per token (English average);
-        # exact token counting is the generation layer's job (section 5.5).
-        budget_chars = budget_tokens * 4
-        truncated = False
-        selected: list[RetrievedChunk] = []
-        total_chars = 0
-        for chunk in ordered:
-            if total_chars + chunk.char_count > budget_chars and selected:
-                truncated = True
-                break
-            selected.append(chunk)
-            total_chars += chunk.char_count
 
         # Build citation mapping: each chunk gets the next available number.
         citation_mapping = {i + 1: chunk for i, chunk in enumerate(selected)}

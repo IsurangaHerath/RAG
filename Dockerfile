@@ -6,7 +6,7 @@
 FROM python:3.12-slim AS builder
 
 WORKDIR /build
-RUN apt-get update && apt-get install -y gcc libpq-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y gcc && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir --user -r requirements.txt
@@ -15,7 +15,9 @@ RUN pip install --no-cache-dir --user -r requirements.txt
 FROM python:3.12-slim AS runtime
 
 # Non-root user (§10, isolation).
-RUN useradd --create-home --shell /bin/bash rag
+RUN useradd --create-home --shell /bin/bash rag \
+    && mkdir -p /data/uploads /data/chroma \
+    && chown -R rag:rag /data
 WORKDIR /app
 
 # Copy installed packages from builder (same Python version).

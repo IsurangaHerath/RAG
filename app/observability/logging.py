@@ -109,6 +109,8 @@ REDACTED = "<redacted>"
 #: Strings longer than this are withheld by the size guard. Below the default
 #: chunk size (1000) on purpose: a whole chunk must never fit.
 DEFAULT_MAX_VALUE_CHARS = 512
+#: Cap for the rendered ``exception`` (traceback) field, which is multi-line.
+_TRACEBACK_MAX_CHARS = 8192
 
 #: How deep nested dicts/lists are walked before being collapsed. Shallow
 #: enough to bound the work, deep enough for realistic payloads.
@@ -208,7 +210,15 @@ def make_content_redactor(
             return event_dict
         # _scrub is Any-typed because it descends into arbitrary values, but
         # fed a Mapping it always returns a dict — which is all EventDict is.
-        return cast(EventDict, _scrub(event_dict, max_chars=max_value_chars, depth=0))
+        # The rendered traceback goes through its own, larger cap: a normal
+        # 512-char cap would drop nearly every traceback. It is still scrubbed.
+        event = dict(event_dict)
+        has_traceback = "exception" in event
+        traceback_text = event.pop("exception", None)
+        out = cast(dict[str, Any], _scrub(event, max_chars=max_value_chars, depth=0))
+        if has_traceback:
+            out["exception"] = _scrub(traceback_text, max_chars=_TRACEBACK_MAX_CHARS, depth=0)
+        return cast(EventDict, out)
 
     return redact
 

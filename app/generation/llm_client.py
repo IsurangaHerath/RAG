@@ -118,6 +118,18 @@ def _translate(exc: openai.OpenAIError) -> RAGError:
     )
 
 
+def _call_kwargs(temperature: float, max_tokens: int | None) -> dict[str, Any]:
+    """Per-call options for ``invoke``/``stream``, using the one token-limit name.
+
+    The constructor sets ``max_completion_tokens``; the per-call override uses the
+    same name so only one limit parameter ever reaches the API.
+    """
+    kwargs: dict[str, Any] = {"temperature": temperature}
+    if max_tokens is not None:
+        kwargs["max_completion_tokens"] = max_tokens
+    return kwargs
+
+
 class LLMClient:
     """Concrete adapter built from settings; errors mapped before escaping.
 
@@ -198,7 +210,7 @@ class LLMClient:
         """
         client = self._require_client()
         try:
-            result = client.invoke(messages, temperature=temperature, max_tokens=max_tokens)
+            result = client.invoke(messages, **_call_kwargs(temperature, max_tokens))
         except openai.OpenAIError as exc:
             raise _translate(exc) from exc
         except Exception as exc:
@@ -238,10 +250,7 @@ class LLMClient:
             # `ChatOpenAI.stream()` yields `AIMessageChunk` objects; we
             # accumulate their text content so callers receive plain
             # strings without importing langchain chunk types.
-            stream_result = client.stream(
-                messages,
-                config={"temperature": temperature, "max_tokens": max_tokens},
-            )
+            stream_result = client.stream(messages, **_call_kwargs(temperature, max_tokens))
             for chunk_obj in stream_result:
                 chunk_text: str = ""
                 if hasattr(chunk_obj, "content") and isinstance(chunk_obj.content, str):

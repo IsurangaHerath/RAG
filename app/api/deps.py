@@ -10,6 +10,7 @@ raises `ConfigurationError` (not `api/deps.py`), so routes stay clean.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -25,13 +26,10 @@ def get_settings_dep() -> Settings:
     return get_settings()
 
 
-def get_chroma_index(settings: Annotated[Settings, Depends(get_settings_dep)]) -> ChromaIndex:
-    """Build or reuse the persistent Chroma index.
-
-    In production this would be a singleton cached in application state;
-    for v1 the index is rebuilt on startup, which is safe because Chroma
-    reads its persistent directory and the embedder is stateless.
-    """
+@lru_cache(maxsize=1)
+def _build_chroma_index() -> ChromaIndex:
+    """Build the process-wide index once. Failures are not cached, so a retry rebuilds."""
+    settings = get_settings()
     try:
         from app.embeddings.openai_embedder import OpenAIEmbedder
 
@@ -48,6 +46,11 @@ def get_chroma_index(settings: Annotated[Settings, Depends(get_settings_dep)]) -
         persist_directory=settings.chroma_persist_dir,
         embedder=embedder,
     )
+
+
+def get_chroma_index() -> ChromaIndex:
+    """Return the shared Chroma index, created on first use and reused after."""
+    return _build_chroma_index()
 
 
 def get_llm_client(settings: Annotated[Settings, Depends(get_settings_dep)]) -> LLMClient:

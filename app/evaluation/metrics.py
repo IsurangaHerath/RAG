@@ -59,10 +59,8 @@ def precision_at_k(
 ) -> float:
     """Fraction of the top-k retrieved chunks that are relevant.
 
-    A result is ``float`` in ``[0, 1]``, never ``NaN``. When ``k`` exceeds
-    the number of retrieved chunks, the denominator is the number of
-    retrieved chunks (not ``k``), because returning nothing relevant is a
-    retrieval failure, not an arithmetic artifact.
+    A result is ``float`` in ``[0, 1]``, never ``NaN``. The denominator is
+    always ``k`` (standard P@k): fewer than ``k`` results counts as misses.
     """
     if k < 1:
         raise ValueError(f"k must be >= 1, got {k!r}")
@@ -70,7 +68,7 @@ def precision_at_k(
     if not top:
         return 0.0
     relevant_set = _relevant_ids(relevant_ids)
-    return sum(1.0 for item in top if item in relevant_set) / len(top)
+    return sum(1.0 for item in top if item in relevant_set) / k
 
 
 def recall_at_k(
@@ -154,9 +152,10 @@ def normalized_dcg_at_k(
         grade / float(np.log2(i + 2))  # rank 1 -> log2(3) denominator
         for i, grade in enumerate(grades)
     )
-    # Ideal: the same grades sorted descending.
-    sorted_grades = sorted(grades, reverse=True)
-    ideal_dcg = sum(grade / float(np.log2(i + 2)) for i, grade in enumerate(sorted_grades))
+    # Ideal: the best possible top-k from ALL graded items, retrieved or not,
+    # so relevant documents that were never retrieved are penalised.
+    all_grades = sorted((float(g) for g in graded_relevance.values()), reverse=True)[:k]
+    ideal_dcg = sum(grade / float(np.log2(i + 2)) for i, grade in enumerate(all_grades))
     if ideal_dcg == 0.0:
         return 0.0
     return float(actual_dcg / ideal_dcg)

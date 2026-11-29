@@ -107,6 +107,8 @@ __all__ = ["COLLECTION_NAME", "ChromaIndex"]
 
 #: section 5.3: the single persistent collection every tech-docs chunk lives in.
 COLLECTION_NAME: Final = "techdocs"
+#: Max chunks per Chroma write; keeps any one call under the client's batch cap.
+_UPSERT_BATCH_SIZE: Final = 500
 
 _T = TypeVar("_T")
 
@@ -220,15 +222,23 @@ class ChromaIndex:
         # ``list`` is invariant, so the elements are re-typed here rather
         # than passing ``list[list[float]]`` through as-is.
         batch: list[Sequence[float]] = list(vectors)
-        self._run(
-            "write",
-            lambda: self._collection.upsert(
-                ids=[chunk.chunk_id for chunk in chunks],
-                embeddings=batch,
-                documents=[chunk.content for chunk in chunks],
-                metadatas=[self._item_metadata(chunk, ingested_at) for chunk in chunks],
-            ),
-        )
+        # Chroma caps the size of one write; large documents go in slices.
+        for start in range(0, len(chunks), _UPSERT_BATCH_SIZE):
+            end = start + _UPSERT_BATCH_SIZE
+            part = chunks[start:end]
+            part_vectors = batch[start:end]
+
+            def _write(
+                part: Sequence[Chunk] = part, vectors: list[Sequence[float]] = part_vectors
+            ) -> None:
+                self._collection.upsert(
+                    ids=[chunk.chunk_id for chunk in part],
+                    embeddings=vectors,
+                    documents=[chunk.content for chunk in part],
+                    metadatas=[self._item_metadata(chunk, ingested_at) for chunk in part],
+                )
+
+            self._run("write", _write)
 
     def delete_document(self, doc_id: str) -> int:
         """Remove every chunk stored under ``doc_id``; return how many.

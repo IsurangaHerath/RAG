@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from app.api.deps import get_chroma_index, get_llm_client
 from app.api.schemas import AnswerResponse, CitationResponse, QueryRequest
@@ -28,24 +28,23 @@ router = APIRouter(prefix="/v1", tags=["query"])
 
 
 @router.post("/query", response_model=AnswerResponse)
-async def query_endpoint(
+def query_endpoint(
     body: QueryRequest,
     index: Annotated[ChromaIndex, Depends(get_chroma_index)],
     llm_client: Annotated[LLMClient, Depends(get_llm_client)],
 ) -> Any:
-    """Run the grounded query pipeline (section 6.2) and return a verified `Answer`."""
+    """Run the grounded query pipeline (section 6.2) and return a verified `Answer`.
+
+    Sync on purpose: the pipeline blocks on network I/O, so FastAPI runs it
+    in a threadpool. `RAGError`s are mapped by the app-level handler in
+    `app/main.py`; anything else is a generic 500.
+    """
     pipeline = GroundedAnswerPipeline(index=index, llm_client=llm_client)
-    try:
-        answer = pipeline.answer(
-            query=body.question,
-            filter_applied={"doc_id": {"$in": body.doc_ids}} if body.doc_ids else None,
-            k=body.top_k,
-        )
-    except Exception as exc:
-        # The middleware handles typed `RAGError` mapping; this catch
-        # ensures any unexpected exception becomes a 500 without leaking
-        # the raw traceback to the client.
-        raise HTTPException(status_code=500, detail=str(type(exc).__name__)) from exc
+    answer = pipeline.answer(
+        query=body.question,
+        filter_applied={"doc_id": {"$in": body.doc_ids}} if body.doc_ids else None,
+        k=body.top_k,
+    )
 
     return AnswerResponse(
         query=answer.query,
