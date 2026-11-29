@@ -10,7 +10,7 @@ services:
     image: rag-api:latest
     container_name: rag-api
     ports:
-      - "8000:8000"
+      - "8010:8000"
     env_file:
       - path: .env
         required: false
