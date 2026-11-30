@@ -3,7 +3,7 @@
 All tunables live in one typed :class:`Settings` object so no other module
 has to read ``os.environ`` directly.  Values come from (in priority order):
 
-1. Real environment variables (``OPENAI_API_KEY=... python app.py``)
+1. Real environment variables (``OPENAI_API_KEY=... uvicorn app.main:app``)
 2. A local ``.env`` file (git-ignored; copy ``.env.example`` to get started)
 3. The field defaults defined below
 
@@ -148,6 +148,13 @@ class Settings(BaseSettings):
         le=100_000,
         description="Maximum accepted question length.",
     )
+    api_key: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Shared secret required in the X-API-Key header on /v1/* routes. "
+            "None disables authentication (local development only)."
+        ),
+    )
     api_host: str = Field(default="127.0.0.1", description="Bind address for uvicorn.")
     api_port: int = Field(default=8000, ge=1, le=65535, description="Port for uvicorn.")
 
@@ -254,8 +261,9 @@ class Settings(BaseSettings):
         Use this instead of ``settings.model_dump()`` anywhere near a logger.
         """
         data: dict[str, object] = self.model_dump()
-        if self.openai_api_key is not None:
-            data["openai_api_key"] = "****"
+        for secret in ("openai_api_key", "api_key"):
+            if data.get(secret) is not None:
+                data[secret] = "****"
         # Paths become strings so they serialise cleanly to JSON logs.
         for key, value in list(data.items()):
             if isinstance(value, Path):

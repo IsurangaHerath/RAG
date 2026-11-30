@@ -274,6 +274,7 @@ message naming the field instead of failing mid-request.
 | Variable | Default | Purpose |
 |---|---|---|
 | `OPENAI_API_KEY` | *(required for live calls)* | OpenAI credential, stored as `SecretStr` |
+| `API_KEY` | *(unset = no auth)* | shared secret required as `X-API-Key` on `/v1/*`; set it for any non-local deployment |
 | `CHAT_MODEL` | `gpt-4o-mini` | model that writes answers |
 | `EMBEDDING_MODEL` | `text-embedding-3-large` | model that indexes documents |
 | `DATA_DIR` | `./data` | uploads, samples and ChromaDB state |

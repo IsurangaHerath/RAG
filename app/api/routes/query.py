@@ -1,14 +1,13 @@
 """Query endpoint (section 5.6, `routes/query.py`).
 
 POST `/v1/query` receives a `QueryRequest`, runs the pipeline through
-`GroundedAnswerPipeline.answer()`, and returns an `AnswerResponse`. If
-streaming is requested (`stream=True`), the endpoint yields chunks via
-SSE or chunked JSON; the non-streaming path is the default.
+`GroundedAnswerPipeline.answer()`, and returns an `AnswerResponse`.
+Streaming is not supported.
 
 Error mapping: any `RAGError` from the pipeline becomes a typed HTTP
 response (`400` for `ValidationError`, `502` for `DependencyError`, `500`
-for `ConfigurationError`) with an RFC7807-style JSON body (`{code,
-message, request_id}`) produced by the middleware layer (`app/main.py`).
+for `ConfigurationError`) with a `{code, message}` JSON body produced by
+the exception handler in `app/main.py`.
 No document text reaches the response except the redacted `Answer.text`.
 """
 

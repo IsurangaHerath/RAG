@@ -10,10 +10,11 @@ from `Settings` lazily, so routes stay clean.
 
 from __future__ import annotations
 
+import secrets
 import threading
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 
 from app.config import Settings, get_settings
 from app.embeddings.base import Embedder
@@ -25,11 +26,25 @@ __all__ = [
     "get_embedder",
     "get_llm_client",
     "get_settings_dep",
+    "require_api_key",
 ]
 
 
 def get_settings_dep() -> Settings:
     return get_settings()
+
+
+def require_api_key(
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> None:
+    """Reject requests lacking the configured `X-API-Key` (no-op when unset)."""
+    if settings.api_key is None:
+        return
+    expected = settings.api_key.get_secret_value().encode()
+    supplied = (x_api_key or "").encode()
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid API key")
 
 
 _build_lock = threading.RLock()

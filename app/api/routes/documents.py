@@ -18,7 +18,7 @@ import shutil
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -36,7 +36,10 @@ from app.storage.registry import DocumentRegistry
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 
 _MAX_LIST_PAGE = 200
-_COUNT_PAGE = 500
+_MAX_FILENAME_CHARS = 255
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
+    f"{p}{i}" for p in ("COM", "LPT") for i in range(1, 10)
+}
 
 
 @contextmanager
@@ -50,9 +53,14 @@ def _open_registry() -> Iterator[DocumentRegistry]:
 
 def _safe_name(raw: str | None) -> str:
     """Reduce an uploaded filename to a bare name, rejecting empty or path-like input."""
-    name = Path(raw or "").name.strip()
+    # PureWindowsPath treats both `/` and `\` as separators on every platform.
+    name = PureWindowsPath(raw or "").name.strip()
     if not name or name in {".", ".."}:
         raise HTTPException(status_code=400, detail="upload needs a filename")
+    if len(name) > _MAX_FILENAME_CHARS or any(ord(ch) < 32 or ch in '<>:"|?*' for ch in name):
+        raise HTTPException(status_code=400, detail="invalid filename")
+    if name.split(".")[0].upper() in _WINDOWS_RESERVED:
+        raise HTTPException(status_code=400, detail="invalid filename")
     return name
 
 
@@ -119,14 +127,7 @@ def list_documents(
     """Return one page of registered documents, plus the total count."""
     with _open_registry() as registry:
         records = registry.list(limit=limit, offset=offset)
-        total = 0
-        page_offset = 0
-        while True:
-            page = registry.list(limit=_COUNT_PAGE, offset=page_offset)
-            total += len(page)
-            if len(page) < _COUNT_PAGE:
-                break
-            page_offset += _COUNT_PAGE
+        total = registry.count()
     return DocumentListResponse(
         results=[
             DocumentStatusResponse(

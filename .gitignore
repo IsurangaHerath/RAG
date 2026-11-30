@@ -124,3 +124,5 @@ temp/
 # ---------- Environment-specific (never commit) ----------
 local_settings.py
 .python-version
+.venv-check/
+pip.log

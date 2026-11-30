@@ -48,6 +48,7 @@
   <header>
     <h1>Technical Document Intelligence</h1>
     <span id="readiness" class="banner down">checking…</span>
+    <input id="apiKey" type="password" placeholder="API key (if required)" autocomplete="off">
   </header>
 
   <main>
@@ -91,10 +92,24 @@
 
     const $ = (id) => document.getElementById(id);
 
+    $("apiKey").value = sessionStorage.getItem("apiKey") || "";
+    $("apiKey").addEventListener("change", (e) => {
+      sessionStorage.setItem("apiKey", e.target.value.trim());
+      refreshDocuments();
+    });
+
     // Server-supplied text (documents, model answers) is always set with textContent.
     function setMsg(el, text, isError) {
       el.textContent = text || "";
       el.classList.toggle("error", !!isError);
+    }
+
+    // Optional API key (server API_KEY); kept in sessionStorage only.
+    function apiFetch(url, options) {
+      const opts = Object.assign({}, options);
+      const key = sessionStorage.getItem("apiKey");
+      if (key) opts.headers = Object.assign({}, opts.headers, { "X-API-Key": key });
+      return fetch(url, opts);
     }
 
     function errorText(body, status) {
@@ -126,7 +141,7 @@
     async function refreshDocuments() {
       const body = $("docs");
       try {
-        const response = await fetch("/v1/documents?limit=200");
+        const response = await apiFetch("/v1/documents?limit=200");
         const data = await readJson(response);
         if (!response.ok) throw new Error(errorText(data, response.status));
         body.textContent = "";
@@ -170,7 +185,7 @@
         const form = new FormData();
         form.append("file", file, file.name);
         try {
-          const response = await fetch("/v1/documents", { method: "POST", body: form });
+          const response = await apiFetch("/v1/documents", { method: "POST", body: form });
           const data = await readJson(response);
           if (!response.ok) throw new Error(errorText(data, response.status));
           setMsg($("uploadMsg"), file.name + ": " + data.status
@@ -186,7 +201,7 @@
     async function removeDocument(docId, name) {
       if (!confirm("Delete " + name + " and its indexed chunks?")) return;
       try {
-        const response = await fetch("/v1/documents/" + encodeURIComponent(docId), { method: "DELETE" });
+        const response = await apiFetch("/v1/documents/" + encodeURIComponent(docId), { method: "DELETE" });
         const data = await readJson(response);
         if (!response.ok) throw new Error(errorText(data, response.status));
         await refreshDocuments();
@@ -205,7 +220,7 @@
       button.disabled = true;
       setMsg($("askMsg"), "Thinking…");
       try {
-        const response = await fetch("/v1/query", {
+        const response = await apiFetch("/v1/query", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: question, top_k: topK }),

@@ -212,6 +212,14 @@ class DocumentRegistry:
             params = (str(status), limit, offset)
         return self._run("list", lambda: self._query_all(sql, params))
 
+    def count(self) -> int:
+        """Return the total number of registered documents."""
+        row = self._run(
+            "count",
+            lambda: self._connection.execute("SELECT COUNT(*) FROM documents").fetchone(),
+        )
+        return int(row[0])
+
     def update_status(
         self,
         doc_id: str,
